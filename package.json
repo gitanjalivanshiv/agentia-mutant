@@ -34,22 +34,22 @@
   "dependencies": {
     "@oclif/core": "^4",
     "chalk": "^6.0.1",
-    "execa": "^10.0.1",
-    "fast-xml-parser": "^5.11.2",
-    "zod": "^4.6.5"
+    "execa": "^10.2.1",
+    "fast-xml-parser": "^5.12.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.20.5",
-    "@vitest/coverage-v8": "^5.0.3",
-    "eslint": "^10.12.0",
-    "eslint-config-prettier": "^10.1.8",
-    "oclif": "^4",
-    "prettier": "^3.9.9",
-    "shx": "^0.3.3",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.2.0",
+    "oclif": "^4.24.0",
+    "prettier": "^3.10.2",
+    "shx": "^0.4.0",
     "typescript": "^5",
-    "typescript-eslint": "^8.71.1",
-    "vitest": "^5.0.3"
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": ">=22.0.0"
@@ -75,5 +75,10 @@
     "clean": "shx rm -f oclif.manifest.json",
     "prepack": "npm run build && oclif manifest",
     "postpack": "npm run clean"
+  },
+  "overrides": {
+    "@oclif/core": {
+      "minimatch": "11.0.12"
+    }
   }
 }
