@@ -17,3 +17,13 @@ coverage/
 # Personal working files (video kit, notes): never published
 local/
 .DS_Store
+
+# Local security scan output (never published)
+.security-scan/
+*.csv
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
