@@ -19,6 +19,11 @@ Only the latest commit on `main` gets security fixes.
   a run the user starts.
 - Copado is reached only through the public `agentia` CLI. External programs (`agentia`, `git`) run with argument
   arrays, never through a shell.
+- Values from Copado, the AI and the user are passed to `agentia` as `--flag=value`; branch names, record IDs
+  and run IDs are allowlisted before they reach `git`, `agentia` or a file path, and every file path is confined
+  to its folder (symlinks included).
+- Tests proposed by Copado AI are filtered for process, file, library and Python-evaluation keywords, and a
+  human reviews them before `mutant heal --apply` uploads anything.
 - Recorded fixtures are scrubbed of org IDs, user names and record data before they are committed.
 - GitHub Actions are pinned to full commit SHAs, the workflow token is read-only, checkout does not keep it, and
   Dependabot keeps actions and npm packages current with a 7-day cooldown.
