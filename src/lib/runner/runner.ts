@@ -12,6 +12,10 @@ import {
 export {isTransient} from '../agentia/index.js'
 import type {MutantConfig} from '../config.js'
 import {git, syncBranchWithRemote, trackedChanges} from '../git.js'
+import {safeJoin} from '../security/index.js'
+
+/** Largest xUnit report parsed (CWE-770); a real suite's report is a few hundred KB. */
+const MAX_XUNIT_BYTES = 50 * 1024 * 1024
 import type {LabContext} from '../lab.js'
 import {checkDrift} from '../drift.js'
 import {listComponents} from '../metadata.js'
@@ -244,7 +248,8 @@ export class Runner {
           continue
         }
         for (const [file, content] of Object.entries(unit.files)) {
-          const target = path.join(labRepo, config.labPackageDirectory, file)
+          // File names come from the plan (which `--plan` can load from anywhere): stay inside the package folder.
+          const target = safeJoin(labRepo, config.labPackageDirectory, file)
           fs.mkdirSync(path.dirname(target), {recursive: true})
           fs.writeFileSync(target, content)
         }
@@ -499,7 +504,10 @@ export class Runner {
     try {
       const r = await copado.crtRun(config.crt.projectId, config.crt.jobId, out, timeoutMinutes)
       const seconds = Math.round((this.now() - started) / 1000)
-      const tests = fs.existsSync(out.xunit) ? parseXunit(fs.readFileSync(out.xunit, 'utf8')) : []
+      const tests =
+        fs.existsSync(out.xunit) && fs.statSync(out.xunit).size <= MAX_XUNIT_BYTES
+          ? parseXunit(fs.readFileSync(out.xunit, 'utf8'))
+          : []
       return {
         buildId: r.finalBuild?.id ?? undefined,
         status: r.finalBuild?.status ?? undefined,

@@ -5,6 +5,7 @@ import path from 'node:path'
 import type {Copado} from '../agentia/index.js'
 import type {MutantConfig} from '../config.js'
 import {unifiedDiff} from '../diff.js'
+import {safeJoin} from '../security/index.js'
 import type {RunResults} from '../report/model.js'
 import {
   buildHealPrompt,
@@ -59,6 +60,13 @@ function saveHealState(runDir: string, state: HealState) {
   fs.writeFileSync(path.join(healDir(runDir), 'heal.json'), JSON.stringify(state, null, 2) + '\n')
 }
 
+/** Largest suite or proposal file Mutant reads (CWE-770). */
+const MAX_TEXT_BYTES = 2 * 1024 * 1024
+function readCapped(file: string): string {
+  if (fs.statSync(file).size > MAX_TEXT_BYTES) throw new Error(`${path.basename(file)} is larger than 2 MB.`)
+  return fs.readFileSync(file, 'utf8')
+}
+
 /** Downloads every .robot file of the CRT job and picks the one holding the test cases. */
 export async function fetchSuite(
   copado: Copado,
@@ -72,7 +80,9 @@ export async function fetchSuite(
   fs.mkdirSync(outDir, {recursive: true})
   const downloaded = await copado.crtDownload(config.crt.projectId, config.crt.jobId, files, outDir)
   const scored = downloaded
-    .map((f) => ({file: f.path, text: f.value ?? fs.readFileSync(path.join(outDir, f.path), 'utf8')}))
+    // File paths come from Robotic Testing: read only inside outDir (never e.g. ../../.ssh/…, which would
+    // then be sent to Copado AI in the prompt), and only suite-sized files.
+    .map((f) => ({file: f.path, text: f.value ?? readCapped(safeJoin(outDir, f.path))}))
     .map((f) => ({
       ...f,
       tests: /\*{3}\s*Test Cases?\s*\*{3}/i.test(f.text)
@@ -175,9 +185,7 @@ export async function proposeHeals(o: ProposeOptions): Promise<HealState> {
 
 /** Re-reads a proposal file (the user may have edited it after review). */
 export function readProposal(dir: string, p: HealProposal): ProposedTest {
-  return extractProposal(
-    '```robot\n' + fs.readFileSync(path.join(dir, p.file!), 'utf8').replace(/^#.*$/gm, '') + '\n```',
-  )
+  return extractProposal('```robot\n' + readCapped(safeJoin(dir, p.file!)).replace(/^#.*$/gm, '') + '\n```')
 }
 
 export interface ApplyPlan {
@@ -210,7 +218,7 @@ export async function prepareApply(
   }
   const dir = healDir(runDir)
   const accepted = state.proposals.filter(
-    (p) => p.status === 'proposed' && p.file && fs.existsSync(path.join(dir, p.file)),
+    (p) => p.status === 'proposed' && p.file && fs.existsSync(safeJoin(dir, p.file)),
   )
   if (!accepted.length) throw new Error('No usable proposals to apply.')
   const remote = await fetchSuite(copado, config, path.join(dir, 'suite-current'))
@@ -221,7 +229,7 @@ export async function prepareApply(
         'The suite changed in Robotic Testing since Mutant uploaded it; refusing to overwrite. Edit it there instead.',
       )
     }
-    base = fs.readFileSync(path.join(dir, 'suite-base', state.suiteFile), 'utf8')
+    base = readCapped(safeJoin(dir, 'suite-base', state.suiteFile))
   }
   const merged = mergeIntoSuite(
     base,

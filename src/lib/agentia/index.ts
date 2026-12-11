@@ -1,6 +1,7 @@
 import path from 'node:path'
 
 import {type AgentiaClient, ProcessAgentiaClient} from './client.js'
+import {agentiaBinOverride} from '../security/index.js'
 import {createRecorder, FakeAgentiaClient} from './fake.js'
 
 export * from './client.js'
@@ -21,5 +22,5 @@ export function createAgentiaClient(
   const onExchange = env.MUTANT_RECORD
     ? createRecorder(path.resolve(projectRoot, env.MUTANT_RECORD))
     : undefined
-  return new ProcessAgentiaClient({defaultCwd: projectRoot, bin: env.MUTANT_AGENTIA_BIN, onExchange})
+  return new ProcessAgentiaClient({defaultCwd: projectRoot, bin: agentiaBinOverride(env), onExchange})
 }

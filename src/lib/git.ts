@@ -1,9 +1,16 @@
 import {execa} from 'execa'
 
+import {assertRefName} from './security/index.js'
+
 /** Minimal git helpers for checks on the lab clone. Always pass the clone as cwd explicitly. */
 
 export async function git(cwd: string, args: string[]): Promise<{ok: boolean; stdout: string}> {
-  const r = await execa('git', args, {cwd, reject: false})
+  const r = await execa('git', args, {
+    cwd,
+    reject: false,
+    timeout: 10 * 60 * 1000,
+    maxBuffer: 16 * 1024 * 1024,
+  })
   return {ok: r.exitCode === 0, stdout: typeof r.stdout === 'string' ? r.stdout.trim() : ''}
 }
 
@@ -18,7 +25,7 @@ export async function trackedChanges(cwd: string): Promise<string[]> {
 }
 
 export async function remoteUrl(cwd: string, remote = 'origin'): Promise<string | undefined> {
-  const r = await git(cwd, ['remote', 'get-url', remote])
+  const r = await git(cwd, ['remote', 'get-url', assertRefName(remote, 'remote')])
   return r.ok ? r.stdout : undefined
 }
 
@@ -45,6 +52,8 @@ export async function syncBranchWithRemote(
   branch: string,
   isOurs: (subject: string) => boolean,
 ): Promise<BranchSync> {
+  // The branch name comes from Copado's pipeline record: a name like `--upload-pack=<cmd>` must never reach git.
+  assertRefName(branch)
   await git(cwd, ['fetch', '-q', 'origin', branch])
   if (!(await git(cwd, ['rev-parse', '--verify', '-q', `refs/remotes/origin/${branch}`])).ok)
     return {status: 'no-remote-branch'}

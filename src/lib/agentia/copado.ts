@@ -1,6 +1,7 @@
 import {z} from 'zod'
 
-import {type AgentiaClient, AgentiaError, isTransient} from './client.js'
+import {positional} from '../security/index.js'
+import {type AgentiaClient, AgentiaError, flagValue as fv, isTransient} from './client.js'
 
 /**
  * Typed wrappers for the Agentia commands Mutant uses. Every schema is a loose object:
@@ -230,13 +231,13 @@ export class Copado {
 
   async environments(name?: string): Promise<Environment[]> {
     const args = ['cicd', 'environment', 'list', '--page-size', '200']
-    if (name) args.push('--name', name)
+    if (name) args.push(fv('--name', name))
     return (await this.run(args, Page(Environment))).data
   }
 
   async environmentAuthStatus(environmentId: string, credentialId?: string): Promise<boolean> {
-    const args = ['cicd', 'environment', 'auth', 'status', environmentId]
-    if (credentialId) args.push('--credentialid', credentialId)
+    const args = ['cicd', 'environment', 'auth', 'status', positional(environmentId, 'environment ID')]
+    if (credentialId) args.push(fv('--credentialid', credentialId))
     const r = await this.run(args, EnvAuthStatus)
     return r.validated === true
   }
@@ -247,7 +248,7 @@ export class Copado {
 
   async pipelineConnections(pipelineId: string): Promise<PipelineConnection[]> {
     return this.run(
-      ['cicd', 'pipeline', 'connection', 'list', '--pipeline-id', pipelineId],
+      ['cicd', 'pipeline', 'connection', 'list', fv('--pipeline-id', pipelineId)],
       List(PipelineConnection),
     )
   }
@@ -257,11 +258,11 @@ export class Copado {
   }
 
   async workItem(idOrName: string): Promise<WorkItem> {
-    return this.run(['cicd', 'work', 'get', idOrName], WorkItem)
+    return this.run(['cicd', 'work', 'get', positional(idOrName, 'user story')], WorkItem)
   }
 
   async repository(id: string) {
-    return this.run(['cicd', 'repository', 'get', id], Repository)
+    return this.run(['cicd', 'repository', 'get', positional(id, 'repository ID')], Repository)
   }
 
   async crtProjects() {
@@ -293,18 +294,13 @@ export class Copado {
         'metadata',
         'content',
         'get',
-        '--metadata-type',
-        metadataType,
-        '--api-name',
-        apiName,
+        fv('--metadata-type', metadataType),
+        fv('--api-name', apiName),
         '--source',
         'ENVIRONMENT',
-        '--pipeline-id',
-        org.pipelineId,
-        '--source-org-id',
-        org.orgId,
-        '--source-credential-id',
-        org.credentialId,
+        fv('--pipeline-id', org.pipelineId),
+        fv('--source-org-id', org.orgId),
+        fv('--source-credential-id', org.credentialId),
         '--output-file',
         outputFile,
       ],
@@ -320,12 +316,9 @@ export class Copado {
         'cicd',
         'work',
         'create',
-        '--title',
-        input.title,
-        '--project',
-        input.projectId,
-        '--source-credential',
-        input.sourceCredentialId,
+        fv('--title', input.title),
+        fv('--project', input.projectId),
+        fv('--source-credential', input.sourceCredentialId),
         '--status',
         'Draft',
       ],
@@ -335,11 +328,14 @@ export class Copado {
 
   /** Takes a story out of Pipeline Manager ("Exclude from pipeline"); nothing is deployed or deleted. */
   async workExclude(storyId: string) {
-    return this.run(['cicd', 'work', 'update', storyId, '--excluded-from-cbm'], z.unknown())
+    return this.run(
+      ['cicd', 'work', 'update', positional(storyId, 'user story'), '--excluded-from-cbm'],
+      z.unknown(),
+    )
   }
 
   async workSet(story: string, labRepo: string) {
-    return this.run(['cicd', 'work', 'set', story], WorkSet, undefined, labRepo)
+    return this.run(['cicd', 'work', 'set', positional(story, 'user story')], WorkSet, undefined, labRepo)
   }
 
   async workSetNone(labRepo: string) {
@@ -348,12 +344,12 @@ export class Copado {
 
   async workPublish(labRepo: string, fullMetadata: string[] = []) {
     const args = ['cicd', 'work', 'publish']
-    if (fullMetadata.length) args.push('--full-metadata', fullMetadata.join(','))
+    if (fullMetadata.length) args.push(fv('--full-metadata', fullMetadata.join(',')))
     return this.run(args, Publish, 10 * 60 * 1000, labRepo)
   }
 
   async job(id: string): Promise<Job> {
-    return this.run(['cicd', 'job', 'get', id], Job)
+    return this.run(['cicd', 'job', 'get', positional(id, 'job ID')], Job)
   }
 
   async promotions(filter: {
@@ -365,19 +361,17 @@ export class Copado {
       'cicd',
       'promotion',
       'list',
-      '--source-environment-name',
-      filter.source,
-      '--destination-environment-name',
-      filter.destination,
+      fv('--source-environment-name', filter.source),
+      fv('--destination-environment-name', filter.destination),
       '--page-size',
       '200',
     ]
-    if (filter.status) args.push('--status', filter.status)
+    if (filter.status) args.push(fv('--status', filter.status))
     return this.run(args, List(PromotionSummary))
   }
 
   async promotion(id: string): Promise<PromotionDetail> {
-    return this.run(['cicd', 'promotion', 'get', id], PromotionDetail)
+    return this.run(['cicd', 'promotion', 'get', positional(id, 'promotion ID')], PromotionDetail)
   }
 
   async promotionRunDeploy(id: string, waitTimeoutSeconds: number): Promise<PromotionRunResult> {
@@ -386,7 +380,7 @@ export class Copado {
         'cicd',
         'promotion',
         'run',
-        id,
+        positional(id, 'promotion ID'),
         '--operation',
         'merge_and_deploy',
         '--wait-timeout',
@@ -440,16 +434,14 @@ export class Copado {
       'ai',
       'agent',
       'ask',
-      '--agent',
-      input.agent ?? 'test',
+      fv('--agent', input.agent ?? 'test'),
       '--no-stream',
       '--no-credential-sync',
       '--timeout',
       String(timeout),
-      '-p',
-      input.prompt,
+      fv('--prompt', input.prompt),
     ]
-    if (input.workspace) args.push('--workspace', input.workspace)
+    if (input.workspace) args.push(fv('--workspace', input.workspace))
     return this.run(args, AiAnswer, (timeout + 60) * 1000)
   }
 
@@ -469,7 +461,7 @@ export class Copado {
       '--output-dir',
       outputDir,
     ]
-    for (const f of files) args.push('-f', f)
+    for (const f of files) args.push(fv('--file', f))
     return (await this.run(args, CrtDownload)).files
   }
 
@@ -489,10 +481,8 @@ export class Copado {
       String(jobId),
       '-p',
       String(projectId),
-      '--replace',
-      `${local}:${remote}`,
-      '--message',
-      message,
+      fv('--replace', `${local}:${remote}`),
+      fv('--message', message),
     ]
     if (dryRun) args.push('--dry-run')
     return this.run(args, CrtUpload)

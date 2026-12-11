@@ -7,6 +7,7 @@ import {
   OUTPUT_PATH_FLAGS,
   outputPaths,
   type RunOptions,
+  splitFlagValues,
   stripJson,
   unwrap,
 } from './client.js'
@@ -26,7 +27,7 @@ export class FakeAgentiaClient implements AgentiaClient {
   }
 
   static key(args: string[]): string {
-    const clean = stripJson(args)
+    const clean = splitFlagValues(stripJson(args))
     return clean
       .map((a, i) => (i > 0 && OUTPUT_PATH_FLAGS.includes(clean[i - 1] as string) ? '<path>' : a))
       .join('\u0000')
@@ -57,7 +58,7 @@ export class FakeAgentiaClient implements AgentiaClient {
   }
 
   async run<T = unknown>(args: string[], options: RunOptions<T> = {}): Promise<T> {
-    const clean = stripJson(args)
+    const clean = splitFlagValues(stripJson(args))
     this.calls.push(clean)
     const q = this.queues.get(FakeAgentiaClient.key(clean))
     if (!q || q.length === 0) {

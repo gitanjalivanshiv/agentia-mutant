@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import {runsDir} from '../history.js'
+import {assertRunId, RUN_ID_RE, safeJoin} from '../security/index.js'
 import type {RunState} from './types.js'
 
 /** Run ID like `r-20261006-142501`: sortable and short enough for story titles. */
@@ -17,12 +18,13 @@ export class RunStore {
     root: string,
     readonly runId: string,
   ) {
-    this.dir = path.join(runsDir(root), runId)
+    this.dir = safeJoin(runsDir(root), assertRunId(runId))
   }
 
   /** A run directory with state (resumable) or just results (finished, e.g. a shared sample run). */
   static exists(root: string, runId: string): boolean {
-    const dir = path.join(runsDir(root), runId)
+    if (!RUN_ID_RE.test(runId)) return false
+    const dir = safeJoin(runsDir(root), runId)
     return fs.existsSync(path.join(dir, 'state.json')) || fs.existsSync(path.join(dir, 'results.json'))
   }
 
@@ -42,7 +44,7 @@ export class RunStore {
   }
 
   path(...parts: string[]): string {
-    return path.join(this.dir, ...parts)
+    return safeJoin(this.dir, ...parts)
   }
 
   /** Relative to the run directory, for portable references in state and results. */

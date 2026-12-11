@@ -21,6 +21,7 @@ export function savePlan(root: string, plan: Plan, file?: string): string {
 }
 
 export function loadPlan(file: string): Plan {
+  if (fs.statSync(file).size > 10 * 1024 * 1024) throw new Error(`${file} is too large to be a Mutant plan`)
   const plan = JSON.parse(fs.readFileSync(file, 'utf8')) as Plan
   if (plan.version !== 1 || !Array.isArray(plan.mutants)) throw new Error(`${file} is not a Mutant plan`)
   return plan

@@ -1,5 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
+
+import {hasSymlinkBetween} from './security/index.js'
 import {fileURLToPath} from 'node:url'
 
 /** Locates this plugin's package root (works from src/ under vitest and dist/ when installed). */
@@ -47,6 +49,9 @@ export function installSkill(projectRoot: string, sourceRoot: string = pluginRoo
     targets.push(path.join(projectRoot, '.claude', 'skills', 'mutant'))
   }
   return targets.map((dir) => {
+    // Never write or delete through a symlinked .agents/.claude folder (it could point anywhere).
+    if (hasSymlinkBetween(projectRoot, dir))
+      throw new Error(`Refusing to install the skill into ${dir}: it, or a folder on the way, is a symlink.`)
     const existed = fs.existsSync(path.join(dir, 'SKILL.md'))
     let changed = false
     for (const f of files) {

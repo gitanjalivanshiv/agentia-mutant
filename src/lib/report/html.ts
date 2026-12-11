@@ -22,6 +22,7 @@ const esc = (s: unknown) =>
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
 
 /** Inline code spans for `backticks` in descriptions, escaped first. */
 const rich = (s: string) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>')
@@ -111,6 +112,7 @@ export function renderHtml(model: ReportModel, comparison?: Comparison): string 
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mutation Test Report</title>
 <style>

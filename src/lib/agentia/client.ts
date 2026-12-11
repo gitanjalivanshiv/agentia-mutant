@@ -3,6 +3,8 @@ import path from 'node:path'
 import {execa} from 'execa'
 import type {ZodType} from 'zod'
 
+import {sanitizeForLog} from '../security/index.js'
+
 /**
  * The only way Mutant talks to Copado: spawn the public `agentia` binary with `--json`
  * and parse stdout. See docs/agentia-commands.md for the envelope this relies on.
@@ -73,8 +75,24 @@ const DEFAULT_TIMEOUT_MS = 30 * 60 * 1000
 // Flag-parse errors embed the whole oclif config (~750 KB); leave plenty of headroom.
 const MAX_BUFFER = 64 * 1024 * 1024
 
+/**
+ * `--flag=value` → `--flag value`. Mutant sends values that come from Copado, the AI or the user in the
+ * `=` form, so a value starting with `-` can never be read as another flag (CWE-88); fixtures, messages
+ * and the fake client work on the split form.
+ */
+export function splitFlagValues(args: string[]): string[] {
+  return args.flatMap((a) => {
+    const m = /^(--[A-Za-z][\w-]*)=([\s\S]*)$/.exec(a)
+    return m ? [m[1] as string, m[2] as string] : [a]
+  })
+}
+
+/** `--name=value`, for values that may start with `-`. */
+export const flagValue = (name: string, value: string | number) => `${name}=${value}`
+
 /** Command line for messages: drops values that follow secret-looking flags. */
-export function describeCommand(args: string[]): string {
+export function describeCommand(rawArgs: string[]): string {
+  const args = splitFlagValues(rawArgs)
   const out: string[] = []
   for (let i = 0; i < args.length; i++) {
     const a = args[i] as string
@@ -84,7 +102,7 @@ export function describeCommand(args: string[]): string {
       i++
     }
   }
-  return `agentia ${out.join(' ')}`
+  return sanitizeForLog(`agentia ${out.join(' ')}`, 2000)
 }
 
 /**
@@ -100,7 +118,8 @@ export function unwrap<T>(doc: unknown, exitCode: number, args: string[], schema
   const d = doc as {result?: unknown; error?: Record<string, unknown>}
   if (d.error) {
     const e = d.error
-    const message = typeof e.message === 'string' ? e.message : 'agentia command failed'
+    // CLI text is shown on screen: one line, no terminal escapes.
+    const message = typeof e.message === 'string' ? sanitizeForLog(e.message, 2000) : 'agentia command failed'
     throw new AgentiaError(message, {
       command,
       exitCode,
@@ -172,7 +191,9 @@ export class ProcessAgentiaClient implements AgentiaClient {
       )
     }
     if (proc.failed && proc.exitCode === undefined) {
-      throw new AgentiaError(`Could not run agentia: ${proc.shortMessage}`, {command: describeCommand(args)})
+      throw new AgentiaError(`Could not run agentia: ${sanitizeForLog(proc.shortMessage, 500)}`, {
+        command: describeCommand(args),
+      })
     }
     const exitCode = proc.exitCode ?? 1
     const doc = parseStdout(typeof proc.stdout === 'string' ? proc.stdout : '')
@@ -190,7 +211,7 @@ export class ProcessAgentiaClient implements AgentiaClient {
         }
       }
       this.options.onExchange({
-        args: stripJson(args),
+        args: splitFlagValues(stripJson(args)),
         exitCode,
         stdout: doc,
         ...(Object.keys(writes).length ? {writes} : {}),

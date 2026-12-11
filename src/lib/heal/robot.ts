@@ -1,3 +1,5 @@
+import {sanitizeForLog} from '../security/index.js'
+
 /**
  * Robot Framework helpers for `mutant heal`: build the grounded prompt, extract and vet the AI's
  * test case, and merge approved tests into the existing suite file.
@@ -40,12 +42,22 @@ export interface ProposedTest {
 export class ProposalError extends Error {}
 
 /** Keywords and libraries that have no business in a UI regression test proposed by an AI. */
+/** Python that can reach the file system, processes or the network, or escape a sandboxed expression. */
+const RISKY_PYTHON =
+  /\b(os|subprocess|sys|shutil|socket|importlib|builtins|ctypes|pty|pickle|marshal|requests|urllib|http)\b|__\w+__|\b(exec|eval|compile|open|getattr|setattr|delattr|globals|locals|vars|breakpoint)\s*\(/i
 const FORBIDDEN = [
   /\bRun Process\b/i,
   /\bStart Process\b/i,
-  /\bLibrary\s+(OperatingSystem|Process|Dialogs|Telnet|SSHLibrary)\b/i,
-  /\bEvaluate\b.*\b(os|subprocess|sys|shutil|socket|__import__)\b/i,
-  /\b(Remove|Delete)\s+(File|Directory|Records?)\b/i,
+  // New libraries, resources or variable files (a *** Settings *** line or a keyword that imports one).
+  /^[ \t]*(Library|Resource|Variables)(?: {2,}|\t)/im,
+  /\b(Import Library|Import Resource|Import Variables|Set Library Search Order)\b/i,
+  /\bCall Method\b/i,
+  /\bRun Keyword\w*\s+(Run|Start) Process\b/i,
+  new RegExp(`\\bEvaluate\\b.*(?:${RISKY_PYTHON.source})`, 'i'),
+  // Inline Python expressions (`${{ … }}`) run like Evaluate.
+  new RegExp(`\\$\\{\\{[^}]*(?:${RISKY_PYTHON.source})`, 'i'),
+  /\b(Remove|Delete|Empty|Move|Copy)\s+(Files?|Directory|Records?)\b/i,
+  /\b(Create|Append To|Set Modified Time|Grab)\s+(Binary\s+)?File\b/i,
   /\bDelete Record\b/i,
 ]
 
@@ -96,7 +108,8 @@ export function extractProposal(content: string): ProposedTest {
 
 /** Renders one proposal as a reviewable .robot snippet (the file the user edits before --apply). */
 export function proposalFile(p: ProposedTest, header: string[]): string {
-  const lines = header.map((h) => `# ${h}`)
+  // One line each: a newline in a description must not turn the rest of it into robot code.
+  const lines = header.map((h) => `# ${sanitizeForLog(h, 2000)}`)
   lines.push('', '*** Test Cases ***', p.testCases)
   if (p.keywords) lines.push('', '*** Keywords ***', p.keywords)
   return lines.join('\n') + '\n'

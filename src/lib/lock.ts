@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import {expandHome} from './config.js'
+import {sanitizeForLog} from './security/index.js'
 
 /**
  * The shared `.org-busy` lock agreed with the Time Machine project: whoever writes to the
@@ -17,9 +18,33 @@ export interface LockState {
 
 export function readLock(lockFile: string): LockState {
   const p = expandHome(lockFile)
-  if (!fs.existsSync(p)) return {path: p, held: false}
-  const content = fs.readFileSync(p, 'utf8').trim()
+  if (!fs.existsSync(p) && !isSymlink(p)) return {path: p, held: false}
+  const content = sanitizeForLog(readFirstKb(p).trim(), 300)
   return {path: p, held: true, content, ownedByMutant: content.startsWith('mutant:')}
+}
+
+function isSymlink(p: string): boolean {
+  try {
+    return fs.lstatSync(p).isSymbolicLink()
+  } catch {
+    return false
+  }
+}
+
+/** First 1 KB of the lock, never through a symlink planted in its place. */
+function readFirstKb(p: string): string {
+  if (isSymlink(p)) return '(the lock is a symlink; not read)'
+  try {
+    const fd = fs.openSync(p, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
+    try {
+      const buf = Buffer.alloc(1024)
+      return buf.subarray(0, fs.readSync(fd, buf, 0, buf.length, 0)).toString('utf8')
+    } finally {
+      fs.closeSync(fd)
+    }
+  } catch {
+    return '(unreadable)'
+  }
 }
 
 export class LockBusyError extends Error {

@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import {computeScore} from '../runner/classify.js'
+import {cleanForTerminal} from '../security/index.js'
 import type {MutantResult, Outcome, Score} from '../runner/types.js'
 
 /** What `results.json` holds (written by the runner; healing fields are added by `mutant heal`). */
@@ -107,5 +108,19 @@ export function buildReportModel(results: RunResults): ReportModel {
 export function loadResults(runDir: string): RunResults {
   const file = path.join(runDir, 'results.json')
   if (!fs.existsSync(file)) throw new Error(`No results.json in ${runDir}. Has the run finished?`)
-  return JSON.parse(fs.readFileSync(file, 'utf8')) as RunResults
+  if (fs.statSync(file).size > 50 * 1024 * 1024) throw new Error(`${file} is too large.`)
+  return cleanStrings(JSON.parse(fs.readFileSync(file, 'utf8'))) as RunResults
+}
+
+/**
+ * Results hold text from Salesforce metadata, Robotic Testing (test names and failure messages) and Copado.
+ * Every report (terminal, Markdown, HTML) starts here, so terminal escapes and control characters are
+ * removed once, keeping line breaks (CWE-117/150).
+ */
+function cleanStrings(value: unknown): unknown {
+  if (typeof value === 'string') return cleanForTerminal(value)
+  if (Array.isArray(value)) return value.map(cleanStrings)
+  if (value && typeof value === 'object')
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, cleanStrings(v)]))
+  return value
 }
