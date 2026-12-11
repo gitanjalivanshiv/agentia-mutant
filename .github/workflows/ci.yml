@@ -24,6 +24,15 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
+      # Keep the Armis findings closed: fail on any known vulnerable dependency (moderate or worse)
+      # and on any action not pinned to a full commit SHA.
+      - name: Check dependencies for known vulnerabilities
+        run: npm audit --audit-level=moderate
+      - name: Check that every action is pinned to a commit SHA
+        run: |
+          if grep -nE '^[[:space:]-]*uses:' .github/workflows/*.yml | grep -vE '@[0-9a-f]{40}([[:space:]]|$)'; then
+            echo "Pin the actions above to a full commit SHA."; exit 1
+          fi
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run build

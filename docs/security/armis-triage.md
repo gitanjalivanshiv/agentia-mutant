@@ -63,3 +63,20 @@ used.
 
 Checks after the review: clean `npm ci`, lint, typecheck, build, 268 tests, `examples/quickstart/run.sh`,
 Semgrep (0) and npm audit (0).
+
+## Second Armis scan (`6b1c230a`, 11 Dec 2026): stale snapshot
+
+This scan repeated the five original findings exactly (`actions/checkout@v4`, `fast-xml-parser` 5.11.2,
+`minimatch` 10.2.6, no `permissions`). None of them is in the code on GitHub at `69b5477`:
+
+- `.github/workflows/ci.yml` pins both actions to SHAs and sets `permissions: contents: read` (since `261394b`);
+  `actions/checkout@v4` exists only in commits before that.
+- `package.json` and `package-lock.json` have `fast-xml-parser` 5.12.1 and `minimatch` 11.0.12; no 10.x
+  `minimatch` and no 5.11.x `fast-xml-parser` is anywhere in the lockfile.
+- The finding IDs carry the same snapshot numbers as the first scan (`…_47617378_…`, `…_47293171_…`), and the
+  code snippets show the old workflow. The repo has no tags or releases, and no branch holds the old files.
+
+So the scanner read the repository as it was before the fixes. Ask Copado to re-scan commit `69b5477` (or later).
+
+To keep these findings closed, CI now fails on any moderate-or-worse `npm audit` advisory and on any action that
+is not pinned to a full commit SHA.
